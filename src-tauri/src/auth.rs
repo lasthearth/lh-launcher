@@ -8,8 +8,8 @@
 //! - код авторизации с PKCE (S256), без секрета клиента;
 //! - возврат на `http://localhost:47823/callback` — лаунчер на время входа слушает этот порт
 //!   на 127.0.0.1 и ::1 (браузер может пойти на localhost по любому из них);
-//! - браузер открываем через explorer — так он запускается без прав администратора,
-//!   даже если лаунчер их получил;
+//! - браузер открываем от имени рабочего стола (`shell::open_url`) — обычным, без прав
+//!   администратора; не открылся — в окне есть «Открыть снова» и «Скопировать ссылку»;
 //! - refresh-токен хранится в `auth.bin`, зашифрованный DPAPI (прочитать может только
 //!   этот пользователь Windows), access-токен — только в памяти;
 //! - профиль — `GET /v1/users/{sub}` из API сайта.
@@ -108,6 +108,8 @@ struct Session {
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static CANCEL: AtomicBool = AtomicBool::new(false);
+/// Ссылка на страницу входа, пока идёт вход: открыть снова или скопировать.
+static PENDING_URL: Mutex<Option<String>> = Mutex::new(None);
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -337,6 +339,17 @@ pub fn access_token(profile: &Profile) -> Option<String> {
     SESSION.lock().unwrap().as_ref().map(|s| s.access.clone())
 }
 
+/// Ссылка на страницу входа, пока лаунчер ждёт ответа браузера.
+pub fn pending_url() -> Option<String> {
+    PENDING_URL.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Открыть страницу входа ещё раз.
+pub fn reopen() -> Result<(), String> {
+    let url = pending_url().ok_or("Вход уже закончился")?;
+    crate::shell::open_url(&url)
+}
+
 pub fn cancel() {
     CANCEL.store(true, Ordering::SeqCst);
 }
@@ -349,9 +362,9 @@ pub fn login(profile: &Profile) -> Result<User, String> {
     login_with(profile, &cfg, &|url| open_browser(url))
 }
 
-/// Браузер — через explorer: так он откроется без прав администратора.
+/// Браузер — обычный, без прав администратора (см. `shell`).
 fn open_browser(url: &str) -> Result<(), String> {
-    std::process::Command::new("explorer").arg(url).spawn().map(|_| ()).map_err(|e| format!("Не получилось открыть браузер: {e}"))
+    crate::shell::open_url(url)
 }
 
 pub fn login_with(profile: &Profile, cfg: &AuthConfig, open: &dyn Fn(&str) -> Result<(), String>) -> Result<User, String> {
@@ -380,7 +393,18 @@ pub fn login_with(profile: &Profile, cfg: &AuthConfig, open: &dyn Fn(&str) -> Re
         challenge,
         state
     );
-    open(&url)?;
+    *PENDING_URL.lock().unwrap_or_else(|e| e.into_inner()) = Some(url.clone());
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            *PENDING_URL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+    }
+    let _clear = Clear;
+    if let Err(e) = open(&url) {
+        // окно покажет «Открыть снова» и «Скопировать ссылку» — ждём дальше
+        log::warn!("вход: {e}");
+    }
 
     let started = Instant::now();
     let code = loop {

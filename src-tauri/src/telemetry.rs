@@ -39,7 +39,10 @@ pub fn install_id(profile: &Profile) -> Option<String> {
     if id.is_empty() {
         return None;
     }
-    crate::config::update(profile, |c| c["installId"] = json!(id)).ok()?;
+    if let Err(e) = crate::config::update(profile, |c| c["installId"] = json!(id)) {
+        log::warn!("счётчик установок: не записали launcher.json: {e}");
+        return None;
+    }
     Some(id)
 }
 

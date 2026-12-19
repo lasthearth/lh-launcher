@@ -51,6 +51,8 @@ const TABS: { id: View; label: string }[] = [
       } @else if (store.signingIn()) {
         <div class="wait">
           <span class="spin"></span><span>Войдите в браузере…</span>
+          <button class="cancel" (click)="store.reopenLogin()" title="Браузер не открылся? Откроем страницу входа ещё раз">Открыть снова</button>
+          <button class="cancel" (click)="store.copyLoginLink()" title="Скопировать ссылку и вставить в браузер самому">Скопировать ссылку</button>
           <button class="cancel" (click)="store.cancelLogin()">Отмена</button>
         </div>
       } @else if (a) {
@@ -95,7 +97,7 @@ const TABS: { id: View; label: string }[] = [
       box-shadow: inset 0 0 0 1px var(--line), 0 16px 40px #0009; z-index: 10; }
     .menu button { display: block; width: 100%; text-align: left; padding: 9px 12px; border-radius: 7px; font: 500 12.5px/1 var(--sans); color: var(--ink-2); }
     .menu button:hover { background: var(--raise-2); color: var(--ink); }
-    .wait { display: flex; align-items: center; gap: 10px; font: 500 12px/1 var(--sans); color: var(--ink-2); padding: 0 6px; }
+    .wait { display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 500 12px/1 var(--sans); color: var(--ink-2); padding: 0 6px; }
     .spin { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #ffffff22; border-top-color: var(--gold); animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .cancel { font: 600 11.5px/1 var(--sans); color: var(--ink-3); padding: 6px 8px; border-radius: 6px; }

@@ -1,4 +1,5 @@
 mod auth;
+mod shell;
 mod config;
 mod game;
 mod memory;
@@ -212,6 +213,16 @@ async fn auth_login() -> Result<auth::User, String> {
 }
 
 #[tauri::command]
+fn auth_reopen() -> Result<(), String> {
+    auth::reopen()
+}
+
+#[tauri::command]
+fn auth_login_url() -> Option<String> {
+    auth::pending_url()
+}
+
+#[tauri::command]
 fn auth_cancel() {
     auth::cancel();
 }
@@ -307,11 +318,19 @@ pub fn run() {
                     telemetry::ping(&profile);
                 }
             });
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build(),
-                )?;
-            }
+            // Журнал и в выпуске: %LOCALAPPDATA%\ru.lasthearth.launcher\logs, не больше ~1 МБ
+            app.handle().plugin(
+                tauri_plugin_log::Builder::default()
+                    .level(log::LevelFilter::Info)
+                    .max_file_size(1 << 20)
+                    .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
+                    .build(),
+            )?;
+            log::info!(
+                "лаунчер {} · профиль {:?}",
+                env!("CARGO_PKG_VERSION"),
+                modpack::Profile::default_location().map(|p| p.root)
+            );
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -343,6 +362,8 @@ pub fn run() {
             crash_report,
             dismiss_crash,
             auth_status,
+            auth_reopen,
+            auth_login_url,
             auth_login,
             auth_cancel,
             auth_logout

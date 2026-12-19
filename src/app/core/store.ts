@@ -165,6 +165,21 @@ export class Store {
     }
   }
 
+  reopenLogin() {
+    this.backend.authReopen().catch((e) => this.notify(errorText(e)));
+  }
+
+  async copyLoginLink() {
+    try {
+      const url = await this.backend.authLoginUrl();
+      if (!url) return;
+      await navigator.clipboard.writeText(url);
+      this.notify('Ссылка на вход скопирована — вставьте её в адресную строку браузера');
+    } catch {
+      this.notify('Не получилось скопировать ссылку');
+    }
+  }
+
   cancelLogin() {
     this.backend.authCancel().catch(() => {});
   }

@@ -271,8 +271,17 @@ pub fn chronicle(profile: &Profile) -> Chronicle {
             fresh
         }
         (Err(e), _) | (_, Err(e)) => {
-            let mut old: Chronicle =
-                std::fs::read(cache_file(profile)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let file = cache_file(profile);
+            let mut old: Chronicle = match std::fs::read(&file) {
+                Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|err| {
+                    log::warn!("летопись: {file:?} не читается: {err}");
+                    Chronicle::default()
+                }),
+                Err(err) => {
+                    log::warn!("летопись: нет сохранённой {file:?}: {err}");
+                    Chronicle::default()
+                }
+            };
             old.stale = true;
             old.error = Some(format!("{e} — показываем то, что видели в прошлый раз"));
             old
@@ -362,7 +371,7 @@ pub fn open(url: &str) -> Result<(), String> {
     if !ok {
         return Err("Эту ссылку лаунчер не открывает".into());
     }
-    std::process::Command::new("explorer").arg(url).spawn().map(|_| ()).map_err(|e| format!("Не получилось открыть браузер: {e}"))
+    crate::shell::open_url(url)
 }
 
 #[cfg(test)]

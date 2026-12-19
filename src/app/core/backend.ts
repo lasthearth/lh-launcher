@@ -95,6 +95,16 @@ export class Backend {
     return new Promise((resolve) => setTimeout(() => resolve((mockUser = { id: 'u42', name: 'Ингвар Рыжий', account: 'ingvar', avatar: null })), 1500));
   }
 
+  /** Открыть страницу входа ещё раз — если браузер не появился. */
+  authReopen(): Promise<void> {
+    return inTauri ? invoke('auth_reopen') : Promise.resolve();
+  }
+
+  /** Ссылка на страницу входа, пока идёт вход. */
+  authLoginUrl(): Promise<string | null> {
+    return inTauri ? invoke('auth_login_url') : Promise.resolve('https://logto.lasthearth.ru/oidc/auth?mock');
+  }
+
   authCancel(): Promise<void> {
     return inTauri ? invoke('auth_cancel') : Promise.resolve();
   }
