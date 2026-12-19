@@ -30,7 +30,7 @@ use crate::modpack::Profile;
 pub const DEFAULT_ENDPOINT: &str = "https://logto.lasthearth.ru";
 pub const DEFAULT_API: &str = "https://api.lasthearth.ru";
 /// id нативного приложения лаунчера в Logto. Пусто — пока администрация его не завела.
-pub const DEFAULT_APP_ID: &str = "";
+pub const DEFAULT_APP_ID: &str = "ffrhiuosjlnabf2ze6dx1";
 pub const REDIRECT_PORT: u16 = 47823;
 const SCOPES: &str = "openid profile offline_access";
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
