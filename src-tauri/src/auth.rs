@@ -6,7 +6,8 @@
 //!
 //! Устройство (OAuth 2.0 для нативных приложений, RFC 8252):
 //! - код авторизации с PKCE (S256), без секрета клиента;
-//! - возврат на `http://127.0.0.1:47823/callback` — лаунчер на минуту слушает этот порт;
+//! - возврат на `http://localhost:47823/callback` — лаунчер на время входа слушает этот порт
+//!   на 127.0.0.1 и ::1 (браузер может пойти на localhost по любому из них);
 //! - браузер открываем через explorer — так он запускается без прав администратора,
 //!   даже если лаунчер их получил;
 //! - refresh-токен хранится в `auth.bin`, зашифрованный DPAPI (прочитать может только
@@ -30,7 +31,7 @@ use crate::modpack::Profile;
 pub const DEFAULT_ENDPOINT: &str = "https://logto.lasthearth.ru";
 pub const DEFAULT_API: &str = "https://api.lasthearth.ru";
 /// id нативного приложения лаунчера в Logto. Пусто — пока администрация его не завела.
-pub const DEFAULT_APP_ID: &str = "ffrhiuosjlnabf2ze6dx1";
+pub const DEFAULT_APP_ID: &str = "lut7pstwacx6cxy27oqj1";
 pub const REDIRECT_PORT: u16 = 47823;
 const SCOPES: &str = "openid profile offline_access";
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
@@ -57,7 +58,7 @@ impl AuthConfig {
     }
 
     fn redirect_uri(&self) -> String {
-        format!("http://127.0.0.1:{}/callback", self.port)
+        format!("http://localhost:{}/callback", self.port)
     }
 }
 
@@ -356,9 +357,15 @@ fn open_browser(url: &str) -> Result<(), String> {
 pub fn login_with(profile: &Profile, cfg: &AuthConfig, open: &dyn Fn(&str) -> Result<(), String>) -> Result<User, String> {
     CANCEL.store(false, Ordering::SeqCst);
     let d = discover(cfg)?;
-    let listener = TcpListener::bind(("127.0.0.1", cfg.port))
-        .map_err(|_| format!("Порт {} занят другой программой — закройте её или перезапустите лаунчер", cfg.port))?;
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let busy = || format!("Порт {} занят другой программой — закройте её или перезапустите лаунчер", cfg.port);
+    let mut listeners = vec![TcpListener::bind(("127.0.0.1", cfg.port)).map_err(|_| busy())?];
+    // localhost может открыться и по IPv6; нет IPv6 — хватит и первого
+    if let Ok(v6) = TcpListener::bind(("::1", cfg.port)) {
+        listeners.push(v6);
+    }
+    for l in &listeners {
+        l.set_nonblocking(true).map_err(|e| e.to_string())?;
+    }
 
     let verifier = random_token(48);
     let challenge = b64url(&Sha256::digest(verifier.as_bytes()));
@@ -383,14 +390,22 @@ pub fn login_with(profile: &Profile, cfg: &AuthConfig, open: &dyn Fn(&str) -> Re
         if started.elapsed() > LOGIN_TIMEOUT {
             return Err("Не дождались входа в браузере. Попробуйте ещё раз".into());
         }
-        match listener.accept() {
-            Ok((stream, _)) => {
-                if let Some(result) = handle_callback(stream, &state) {
-                    break result?;
+        let mut got = None;
+        for l in &listeners {
+            match l.accept() {
+                Ok((stream, _)) => {
+                    if let Some(result) = handle_callback(stream, &state) {
+                        got = Some(result);
+                        break;
+                    }
                 }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) => return Err(e.to_string()),
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
-            Err(e) => return Err(e.to_string()),
+        }
+        match got {
+            Some(result) => break result?,
+            None => std::thread::sleep(Duration::from_millis(100)),
         }
     };
 
