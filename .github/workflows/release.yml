@@ -1,0 +1,45 @@
+# Выпуск лаунчера: тег v* → сборка на Windows → GitHub Release с установщиком,
+# подписью и latest.json, откуда лаунчеры игроков узнают о новой версии.
+#
+# Нужен секрет репозитория TAURI_SIGNING_PRIVATE_KEY — содержимое
+# %USERPROFILE%\.tauri\lh-launcher.key (ключ без пароля). Версия — в tauri.conf.json и Cargo.toml.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Last Hearth Launcher ${{ github.ref_name }}'
+          releaseBody: 'Что нового — в описании выпуска. Лаунчер обновится сам при следующем запуске.'
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

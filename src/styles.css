@@ -1,0 +1,87 @@
+/* Last Hearth — общие токены и элементы. Шрифт один: Manrope, без курсива. */
+:root {
+  --void: #080605;
+  --raise: #ffffff06;
+  --raise-2: #ffffff0b;
+  --ink: #f1e7d4;
+  --ink-2: #cbbea6;
+  --ink-3: #8c7f6b;
+  --ink-4: #5a5044;
+  --line: #ffffff0f;
+  --line-2: #ffffff1a;
+  --gold: #d6b57a;
+  --ember: #ff7a1f;
+  --ok: #9cc982;
+  --warn: #ffb15e;
+  --bad: #e0907c;
+  --gx: 56px;
+  --e: cubic-bezier(.16, 1, .3, 1);
+  --ein: cubic-bezier(.5, 0, .75, 0);
+  --sans: Manrope, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--void); }
+body {
+  font: 400 14px/1.6 var(--sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible { outline: 1px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+img { display: block; }
+svg.i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* подписи */
+.kicker { font: 700 10.5px/1 var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+.lbl { font: 700 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-4); }
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* кнопки */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 8px;
+  font: 600 12.5px/1 var(--sans); color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--line-2); transition: box-shadow .4s, color .4s, background .4s;
+}
+.btn:hover { color: var(--ink); box-shadow: inset 0 0 0 1px #d6b57a66; background: var(--raise); }
+.btn.pri { color: #1a0f06; background: var(--gold); box-shadow: none; }
+.btn.pri:hover { background: #e6c88f; }
+
+/* переключатель */
+.sw { width: 38px; height: 22px; border-radius: 22px; background: #ffffff14; position: relative; flex: none; transition: background .5s var(--e); }
+.sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #d9cdb6; transition: transform .5s var(--e), background .5s; }
+.sw.on { background: var(--gold); }
+.sw.on::after { transform: translateX(16px); background: #1a0f06; }
+
+/* картинки с цветокоррекцией */
+.art { position: relative; border-radius: 10px; overflow: hidden; background: #1a130d; }
+.art i {
+  position: absolute; inset: 0; background-size: cover; background-position: center;
+  filter: sepia(.75) saturate(.7) hue-rotate(-10deg) contrast(1.12) brightness(.62);
+  transition: transform 1.4s var(--e), filter 1s var(--e);
+}
+.art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff12; }
+
+/* страницы */
+.page { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 28px var(--gx) 0; }
+.page::before { content: ""; position: absolute; inset: -64px 0 0; background: #080605f2; z-index: -1; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.head h2 { font: 600 30px/1.1 var(--sans); letter-spacing: -.025em; }
+.head p { margin-top: 8px; font: 400 13.5px/1.5 var(--sans); color: var(--ink-3); }
+.head .acts { display: flex; gap: 10px; }
+.body {
+  overflow: auto; scrollbar-width: none; padding: 24px 0 36px;
+  -webkit-mask: linear-gradient(180deg, #000 calc(100% - 36px), transparent);
+  mask: linear-gradient(180deg, #000 calc(100% - 36px), transparent);
+}
+.body::-webkit-scrollbar { display: none; }
+
+/* появление */
+.rise { opacity: 0; transform: translateY(14px); animation: rise 1.2s var(--e) forwards; }
+@keyframes rise { to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

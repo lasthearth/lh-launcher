@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Last Hearth — лаунчер</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --void:#080605; --surface:#0d0a08; --raise:#ffffff06; --raise-2:#ffffff0b;
+  --ink:#f1e7d4; --ink-2:#cbbea6; --ink-3:#8c7f6b; --ink-4:#5a5044;
+  --line:#ffffff0f; --line-2:#ffffff1a;
+  --gold:#d6b57a; --gold-soft:#d6b57a33; --ember:#ff7a1f; --ok:#9cc982; --warn:#ffb15e; --bad:#e0907c;
+  --gx:56px;
+  --e:cubic-bezier(.16,1,.3,1); --ein:cubic-bezier(.5,0,.75,0);
+  --sans:Manrope,system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#020101;min-height:100vh;display:grid;place-items:center;padding:24px;font:400 14px/1.6 var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg.i{width:14px;height:14px;stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.win{width:1200px;height:740px;position:relative;overflow:clip;border-radius:12px;background:var(--void);isolation:isolate;
+  box-shadow:0 0 0 1px #ffffff12,0 40px 120px -30px #000}
+
+/* ── сцена ── */
+.stage{position:absolute;inset:0;z-index:0;overflow:clip}
+.slide{position:absolute;inset:-30px;opacity:0;transition:opacity 2.4s cubic-bezier(.45,0,.25,1);will-change:opacity,transform}
+.slide.on{opacity:1}
+.slide .ph{position:absolute;inset:0;background-size:cover;background-position:center;
+  filter:sepia(.5) saturate(.85) contrast(1.1) brightness(.58) hue-rotate(-10deg);
+  transform:scale(1.12);transition:transform 16s cubic-bezier(.25,.1,.25,1);will-change:transform}
+.slide.on .ph{transform:scale(1.02)}
+.shade{position:absolute;inset:0;pointer-events:none;
+  background:
+   linear-gradient(90deg,#080605 0,#080605e0 24%,#08060570 48%,transparent 68%),
+   radial-gradient(38% 52% at 93% 58%,#080605cc,transparent 75%),
+   linear-gradient(180deg,#08060599 0,transparent 22%,transparent 52%,#080605 92%),
+   radial-gradient(130% 110% at 60% 40%,transparent 50%,#000000b0 100%)}
+.glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(80% 60% at 80% 10%,#ffb46a1f,transparent 60%)}
+.fog{position:absolute;left:-5%;right:calc(-800px - 5%);bottom:-8%;height:44%;pointer-events:none;opacity:.4;will-change:transform;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .012' numOctaves='4' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .75 0 0 0 0 .6 0 0 0 1.4 -.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") repeat-x 0 0/800px 100%;
+  -webkit-mask:linear-gradient(0deg,#000 20%,transparent);mask:linear-gradient(0deg,#000 20%,transparent);animation:fog 80s linear infinite}
+.fog.b{opacity:.25;animation-duration:130s;animation-direction:reverse;bottom:-14%}
+@keyframes fog{to{transform:translate3d(-800px,0,0)}}
+#motes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.grain{position:absolute;inset:0;z-index:40;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* ── верх ── */
+.top{position:absolute;left:0;right:0;top:0;height:64px;z-index:20;display:flex;align-items:center;padding:0 16px 0 var(--gx);-webkit-app-region:drag}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:26px;height:26px;object-fit:contain}
+.brand b{font:700 11.5px/1 var(--sans);letter-spacing:.24em;text-transform:uppercase;color:var(--ink)}
+.tabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;-webkit-app-region:no-drag}
+.tab{position:relative;height:64px;padding:0 18px;font:600 11.5px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);transition:color .5s var(--e)}
+.tab:hover{color:var(--ink-2)} .tab.on{color:var(--ink)}
+.tab .n{position:absolute;top:24px;right:8px;width:4px;height:4px;border-radius:50%;background:var(--ember)}
+.ind{position:absolute;left:0;bottom:16px;height:1px;width:40px;background:var(--gold);transition:transform .8s var(--e),width .8s var(--e);pointer-events:none}
+.right{margin-left:auto;display:flex;align-items:center;gap:18px;-webkit-app-region:no-drag}
+.who{display:flex;align-items:center;gap:10px;cursor:pointer;padding:6px 10px 6px 6px;border-radius:10px;transition:background .4s}
+.who:hover{background:var(--raise-2)}
+.who .av{width:28px;height:28px;border-radius:50%;background:url(assets/default-avatar.webp) center/cover;box-shadow:0 0 0 1px var(--line-2)}
+.who b{display:block;font:600 12.5px/1.2 var(--sans)} .who small{display:block;font:500 11px/1.2 var(--sans);color:var(--ink-3)}
+.wc{display:flex}
+.wc button{width:36px;height:30px;display:grid;place-items:center;color:var(--ink-3);border-radius:6px;transition:background .3s,color .3s}
+.wc button:hover{color:var(--ink);background:var(--raise-2)}
+.wc button.x:hover{background:#c2412d;color:#fff}
+.wc svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.2;fill:none}
+
+/* ── экраны ── */
+.view{position:absolute;inset:64px 0 0 0;z-index:10;opacity:0;visibility:hidden;transition:opacity .4s var(--ein),visibility 0s .4s}
+.view.on{opacity:1;visibility:visible;transition:opacity .9s var(--e) .1s}
+.view .head,.view .body{transform:translateY(12px);opacity:0;transition:transform .4s var(--ein),opacity .4s}
+.view.on .head{transform:none;opacity:1;transition:transform 1.1s var(--e) .12s,opacity 1.1s var(--e) .12s}
+.view.on .body{transform:none;opacity:1;transition:transform 1.2s var(--e) .24s,opacity 1.2s var(--e) .24s}
+
+/* общие элементы */
+.kicker{font:700 10.5px/1 var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.meta{font:500 12px/1.4 var(--sans);color:var(--ink-3)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border-radius:8px;font:600 12.5px/1 var(--sans);color:var(--ink-2);
+  box-shadow:inset 0 0 0 1px var(--line-2);transition:box-shadow .4s,color .4s,background .4s}
+.btn:hover{color:var(--ink);box-shadow:inset 0 0 0 1px #d6b57a66;background:var(--raise)}
+.btn.pri{color:#1a0f06;background:var(--gold);box-shadow:none} .btn.pri:hover{background:#e6c88f}
+
+/* ── очаг ── */
+.hero{position:absolute;left:var(--gx);bottom:186px;width:520px;will-change:transform}
+.ttl{font:600 60px/1.04 var(--sans);letter-spacing:-.035em;margin:18px 0 18px;color:#f7ecd8}
+.ttl em{font-style:normal;color:inherit}
+.desc{font:400 15px/1.7 var(--sans);color:var(--ink-2);max-width:420px}
+.link{margin-top:24px;display:inline-flex;align-items:center;gap:10px;font:700 11px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink);
+  padding-bottom:7px;box-shadow:inset 0 -1px 0 var(--line-2);transition:gap .6s var(--e),box-shadow .5s,color .5s,opacity 1.1s var(--e) .4s,transform 1.1s var(--e) .4s}
+.link:hover{gap:16px;box-shadow:inset 0 -1px 0 var(--gold);color:var(--gold)}
+.line{display:block;overflow:hidden;padding-bottom:.08em;margin-bottom:-.08em}
+.line>span{display:inline-block;will-change:transform,opacity;transition:transform 1.3s var(--e) var(--d,0s),opacity 1.3s var(--e) var(--d,0s)}
+.out .line>span{transform:translateY(70%);opacity:0;transition:transform .55s var(--ein),opacity .45s var(--ein)}
+.out .link{opacity:0;transform:translateY(8px);transition:opacity .35s,transform .45s var(--ein)}
+
+.reel{position:absolute;right:var(--gx);bottom:186px;width:270px}
+.ri{display:grid;grid-template-columns:28px 1fr;width:100%;padding:13px 0;text-align:left;position:relative;opacity:.5;transition:opacity .8s var(--e)}
+.ri:hover{opacity:.8} .ri.on{opacity:1}
+.ri .no{font:600 11px/1.6 var(--sans);color:var(--gold);font-feature-settings:"tnum" 1}
+.ri b{display:block;font:600 14px/1.35 var(--sans)}
+.ri small{display:block;font:500 11.5px/1.4 var(--sans);color:var(--ink-3);margin-top:2px}
+.ri .bar{position:absolute;left:28px;right:0;bottom:0;height:1px;background:var(--line);overflow:hidden}
+.ri .bar i{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:var(--gold)}
+.ri.on .bar i{animation:fill 9s linear forwards}
+@keyframes fill{to{transform:scaleX(1)}}
+
+.deck{position:absolute;left:var(--gx);right:var(--gx);bottom:28px;height:104px;display:flex;align-items:center;gap:36px;border-top:1px solid var(--line)}
+.realm{width:220px;display:flex;flex-direction:column;gap:6px}
+.lbl{font:700 10px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-4)}
+.realm .nm{display:flex;align-items:center;gap:8px;font:600 17px/1.2 var(--sans);letter-spacing:-.01em;cursor:pointer;width:max-content}
+.realm .nm svg{color:var(--ink-3)}
+.realm .st{display:flex;gap:14px;font:500 12px/1 var(--sans);color:var(--ink-3)}
+.realm .st b{color:var(--ink-2);font-weight:600}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-right:7px;vertical-align:1px;box-shadow:0 0 0 0 #9cc98266;animation:pl 2.4s infinite}
+@keyframes pl{70%{box-shadow:0 0 0 6px #9cc98200}100%{box-shadow:0 0 0 0 #9cc98200}}
+.vsep{width:1px;height:44px;background:var(--line)}
+.sync{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.sync .t{font:600 13.5px/1.3 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sync .t i{font-style:normal;color:var(--gold)}
+.sync .s{font:500 11.5px/1.2 var(--sans);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{height:2px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
+.track i{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:2px;background:linear-gradient(90deg,#d6b57a55,var(--gold))}
+
+.play{position:relative;width:240px;height:60px;border-radius:10px;overflow:hidden;background:#170b04;
+  box-shadow:inset 0 0 0 1px #e9c88a55,0 12px 36px -18px #ff7a1f55;transition:box-shadow .8s var(--e),background .8s var(--e)}
+.play canvas{position:absolute;inset:0;width:100%;height:100%}
+.play .lab{position:relative;display:block;font:700 14px/1 var(--sans);letter-spacing:.3em;padding-left:.3em;text-transform:uppercase;color:#fff3e2;text-shadow:none}
+.play .sub{position:relative;display:block;margin-top:6px;font:600 10px/1 var(--sans);letter-spacing:.08em;color:#ffd8a6a6}
+.play:hover{box-shadow:inset 0 0 0 1px #f3d9a899,0 12px 40px -18px #ff7a1f77}
+.play:active{opacity:.92}
+.play.live{background:#0f1509;box-shadow:inset 0 0 0 1px #9cc98266,0 12px 40px -14px #9cc98255}
+.play.live .lab{text-shadow:none}
+
+/* ── страницы ── */
+.page{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);padding:28px var(--gx) 0}
+.page::before{content:"";position:absolute;inset:-64px 0 0;background:#080605f2;z-index:-1}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.head h2{font:600 30px/1.1 var(--sans);letter-spacing:-.025em}
+.head h2 em{font-style:normal;color:inherit}
+.head p{margin-top:8px;font:400 13.5px/1.5 var(--sans);color:var(--ink-3)}
+.head .acts{display:flex;gap:10px}
+.body{overflow:auto;scrollbar-width:none;padding:24px 0 36px;
+  -webkit-mask:linear-gradient(180deg,#000 calc(100% - 36px),transparent);mask:linear-gradient(180deg,#000 calc(100% - 36px),transparent)}
+.body::-webkit-scrollbar{display:none}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+/* летопись */
+.chron{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:40px}
+.lead{cursor:pointer}
+.art{position:relative;border-radius:10px;overflow:hidden;background:#1a130d}
+.art i{position:absolute;inset:0;background-size:cover;background-position:center;filter:sepia(.75) saturate(.7) hue-rotate(-10deg) contrast(1.12) brightness(.62);transition:transform 1.4s var(--e),filter 1s var(--e)}
+.art::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff12}
+.lead .art{aspect-ratio:16/9}
+.lead:hover .art i,.entry:hover .art i{transform:scale(1.04);filter:sepia(.55) saturate(.8) hue-rotate(-10deg) contrast(1.1) brightness(.72)}
+.lead .kicker{margin-top:20px}
+.lead h3{font:600 21px/1.3 var(--sans);letter-spacing:-.015em;margin:10px 0 8px}
+.lead p{font:400 14px/1.7 var(--sans);color:var(--ink-2)}
+.entries{display:flex;flex-direction:column}
+.entry{display:grid;grid-template-columns:88px minmax(0,1fr);gap:18px;align-items:start;padding:16px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.entry:first-child{padding-top:0}
+.entry .art{aspect-ratio:1;border-radius:8px}
+.entry h4{font:600 15px/1.35 var(--sans);letter-spacing:-.01em;margin:7px 0 4px;transition:color .4s}
+.entry:hover h4{color:var(--gold)}
+.entry p{font:400 12.5px/1.6 var(--sans);color:var(--ink-3)}
+
+/* сборка */
+.tally{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-radius:10px;overflow:hidden;margin-bottom:24px}
+.tally>div{background:#0b0907;padding:16px 20px}
+.tally b{display:block;font:600 24px/1.2 var(--sans);letter-spacing:-.02em;margin-top:8px;font-feature-settings:"tnum" 1}
+.tally b small{font:500 13px/1 var(--sans);color:var(--ink-3);margin-left:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 110px 90px 150px;align-items:center;column-gap:24px}
+.thead{padding:0 4px 10px;border-bottom:1px solid var(--line)}
+.thead span{font:700 10px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-4)}
+.thead span:nth-child(n+2),.mrow>:nth-child(n+2){text-align:right}
+.mrow{padding:13px 4px;border-bottom:1px solid var(--line);transition:background .4s}
+.mrow:hover{background:var(--raise)}
+.mrow .nm b{display:block;font:600 14px/1.3 var(--sans)} .mrow .nm small{display:block;font:500 11.5px/1.3 var(--sans);color:var(--ink-4)}
+.mrow .v,.mrow .z{font:500 12.5px/1 var(--sans);color:var(--ink-2);font-feature-settings:"tnum" 1}
+.mrow .z{color:var(--ink-3)}
+.state{font:600 12px/1 var(--sans);display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;width:100%}
+.state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.state.ok{color:var(--ok)} .state.up{color:var(--warn)} .state.rm{color:var(--bad)} .state.cl{color:var(--ink-3)}
+
+/* настройки */
+.opts{display:grid;grid-template-columns:200px minmax(0,1fr);gap:48px}
+.side{display:flex;flex-direction:column;gap:2px}
+.side button{text-align:left;height:38px;padding:0 14px;border-radius:8px;font:600 13px/1 var(--sans);color:var(--ink-3);transition:background .4s,color .4s}
+.side button:hover{color:var(--ink-2)} .side button.on{color:var(--ink);background:var(--raise-2)}
+.grp{font:700 10px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-4);padding:0 0 12px}
+.grp+.row{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:32px;padding:16px 0;border-bottom:1px solid var(--line)}
+.row>div>b{display:block;font:600 14px/1.4 var(--sans)} .row>div>span{display:block;font:400 12.5px/1.5 var(--sans);color:var(--ink-3)}
+.row+.grp{padding-top:28px}
+.path{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:8px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line);
+  font:500 12px/1 ui-monospace,Consolas,monospace;color:var(--ink-2);white-space:nowrap;cursor:pointer;transition:box-shadow .4s}
+.path:hover{box-shadow:inset 0 0 0 1px #d6b57a55}
+.sw{width:38px;height:22px;border-radius:22px;background:#ffffff14;position:relative;flex:none;transition:background .5s var(--e)}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#d9cdb6;transition:transform .5s var(--e),background .5s}
+.sw.on{background:var(--gold)} .sw.on::after{transform:translateX(16px);background:#1a0f06}
+.mem{display:flex;align-items:center;gap:16px;width:280px}
+.mem input{-webkit-appearance:none;appearance:none;flex:1;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--gold) var(--p),#ffffff1a var(--p))}
+.mem input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#f1e7d4;box-shadow:0 0 0 4px #d6b57a33;cursor:pointer}
+.mem b{font:600 13px/1 var(--sans);min-width:44px;text-align:right;font-feature-settings:"tnum" 1}
+
+/* интро и уведомление */
+.intro{position:absolute;inset:0;z-index:60;background:#050403;display:grid;place-items:center;pointer-events:none;animation:introOut 1s .9s var(--e) forwards}
+.intro img{width:56px;opacity:0;animation:introLogo 1.3s .05s var(--e) forwards}
+@keyframes introLogo{0%{opacity:0;transform:scale(.94)}45%{opacity:1}100%{opacity:0;transform:scale(1.02)}}
+@keyframes introOut{to{opacity:0;visibility:hidden}}
+.rise{opacity:0;transform:translateY(14px);animation:rise 1.3s var(--e) forwards}
+@keyframes rise{to{opacity:1;transform:none}}
+.toast{position:absolute;left:50%;top:76px;z-index:50;display:flex;align-items:center;gap:10px;transform:translate(-50%,-8px);opacity:0;pointer-events:none;
+  padding:11px 16px;border-radius:10px;background:#17110cf2;box-shadow:inset 0 0 0 1px var(--line-2),0 20px 40px -16px #000;font:600 12.5px/1 var(--sans);white-space:nowrap;
+  transition:opacity .9s var(--e),transform 1s var(--e)}
+.toast::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gold)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="win" id="win">
+  <div class="stage">
+    <div class="slide on"><div class="ph" style="background-image:url(assets/3.webp);background-position:center 40%"></div></div>
+    <div class="slide"><div class="ph" style="background-image:url(assets/castle-recruit.webp)"></div></div>
+    <div class="slide"><div class="ph" style="background-image:url(assets/4.webp);background-position:60% center"></div></div>
+    <div class="slide"><div class="ph" style="background-image:url(assets/7.webp)"></div></div>
+    <div class="glow"></div><div class="fog"></div><div class="fog b"></div><div class="shade"></div>
+    <canvas id="motes"></canvas>
+  </div>
+  <div class="grain"></div>
+
+  <header class="top rise" style="animation-delay:1s">
+    <div class="brand"><img src="assets/logo.webp" alt=""><b>Last Hearth</b></div>
+    <nav class="tabs"><span class="ind" id="ind"></span>
+      <button class="tab on" data-v="home">Очаг</button>
+      <button class="tab" data-v="news">Летопись<span class="n"></span></button>
+      <button class="tab" data-v="mods">Сборка</button>
+      <button class="tab" data-v="opts">Настройки</button>
+    </nav>
+    <div class="right">
+      <div class="who"><div class="av"></div><div><b>Ингвар Рыжий</b><small>Стража</small></div></div>
+      <div class="wc">
+        <button aria-label="Свернуть"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
+        <button aria-label="Развернуть"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/></svg></button>
+        <button class="x" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ОЧАГ -->
+  <section class="view on" id="home">
+    <div class="hero" id="hero">
+      <div class="rise" style="animation-delay:1.15s"><span class="line"><span class="kicker" id="hk">Ролевой сервер Vintage Story</span></span></div>
+      <h1 class="ttl rise" style="animation-delay:1.25s"><span class="line" style="--d:.08s"><span id="h1">Последний</span></span><span class="line" style="--d:.16s"><span id="h2"><em>очаг</em></span></span></h1>
+      <p class="desc rise" style="animation-delay:1.4s"><span class="line" style="--d:.26s"><span id="hd">Мир остывает. Здесь ещё горит огонь — у него торгуют, судят, куют и пишут свою летопись.</span></span></p>
+      <button class="link rise" style="animation-delay:1.5s"><span id="hl">О мире Last Hearth</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
+    </div>
+
+    <div class="reel rise" style="animation-delay:1.55s">
+      <button class="ri on"><span class="no">01</span><span><b>Последний очаг</b><small>О сервере</small></span><span class="bar"><i></i></span></button>
+      <button class="ri"><span class="no">02</span><span><b>Сделка «По рукам»</b><small>Обновление · 17 декабря</small></span><span class="bar"><i></i></span></button>
+      <button class="ri"><span class="no">03</span><span><b>Зимняя ярмарка</b><small>Событие · 21 декабря</small></span><span class="bar"><i></i></span></button>
+      <button class="ri"><span class="no">04</span><span><b>Сады и розарий</b><small>Обновление · 12 декабря</small></span><span class="bar"><i></i></span></button>
+    </div>
+
+    <div class="deck rise" style="animation-delay:1.65s" id="deck">
+      <div class="realm">
+        <span class="lbl">Мир</span>
+        <span class="nm">Северная марка <svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span>
+        <span class="st"><span><span class="dot"></span><b>43</b> онлайн</span><span><b>38</b> мс</span><span>14 весны</span></span>
+      </div>
+      <div class="vsep"></div>
+      <div class="sync">
+        <span class="lbl">Сборка</span>
+        <span class="t" id="stT">Готово к игре — <i>27 модов</i> совпадают с сервером</span>
+        <div class="track"><i id="bar"></i></div>
+        <span class="s" id="stS">Vintage Story 1.22.7 · проверено только что</span>
+      </div>
+      <button class="play" id="play"><canvas id="fire"></canvas><span class="lab" id="lab">Играть</span><span class="sub" id="sub">Северная марка</span></button>
+    </div>
+  </section>
+
+  <!-- ЛЕТОПИСЬ -->
+  <section class="view" id="news">
+    <div class="page">
+      <div class="head"><div><h2>Летопись</h2><p>Что изменилось в мире — простыми словами</p></div><div class="acts"><button class="btn">Все записи</button></div></div>
+      <div class="body">
+        <div class="chron">
+          <article class="lead">
+            <div class="art"><i style="background-image:url(assets/castle-recruit.webp)"></i></div>
+            <div class="kicker">Обновление · 17 декабря</div>
+            <h3>Сделка «По рукам» и ролевые имена</h3>
+            <p class="clamp2">Подойдите к другому игроку и предложите сделку — у него откроется приглашение со счётчиком. Пока оба не согласились, ничто не меняет хозяина, а в окне торга видно ролевое имя.</p>
+          </article>
+          <div class="entries">
+            <div class="entry"><div class="art"><i style="background-image:url(assets/4.webp)"></i></div><div><div class="kicker">Событие · 21 декабря</div><h4>Зимняя ярмарка на площади</h4><p class="clamp2">Лавки, состязание лучников и горячее вино у костра. Начало в 19:00.</p></div></div>
+            <div class="entry"><div class="art"><i style="background-image:url(assets/7.webp)"></i></div><div><div class="kicker">Обновление · 12 декабря</div><h4>Сады и розарий</h4><p class="clamp2">Клумбы встают на всю свою площадь, а рамка показывает её честно.</p></div></div>
+            <div class="entry"><div class="art"><i style="background-image:url(assets/battle-courtrai.webp)"></i></div><div><div class="kicker">Исправлено · 10 декабря</div><h4>Лавки больше не оставляют дыр</h4><p class="clamp2">Прилавки снова видны всем соседям.</p></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- СБОРКА -->
+  <section class="view" id="mods">
+    <div class="page">
+      <div class="head"><div><h2>Сборка</h2><p>Моды ставятся и обновляются сами — ровно так, как на сервере</p></div>
+        <div class="acts"><button class="btn">Открыть папку</button><button class="btn pri" id="verify">Сверить</button></div></div>
+      <div class="body">
+        <div class="tally">
+          <div><span class="lbl">Модов</span><b>27</b></div><div><span class="lbl">Объём</span><b>212<small>МБ</small></b></div>
+          <div><span class="lbl">Обновится</span><b>1</b></div><div><span class="lbl">Ваших</span><b>3</b></div>
+        </div>
+        <div class="grid thead"><span>Мод</span><span>Версия</span><span>Размер</span><span>Состояние</span></div>
+        <div id="mlist"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- НАСТРОЙКИ -->
+  <section class="view" id="opts">
+    <div class="page">
+      <div class="head"><div><h2>Настройки</h2><p>Игра, память и обновления</p></div></div>
+      <div class="body">
+        <div class="opts">
+          <div class="side"><button class="on">Игра</button><button>Графика</button><button>Обновления</button><button>Учётная запись</button><button>О лаунчере</button></div>
+          <div>
+            <div class="grp">Игра</div>
+            <div class="row"><div><b>Папка Vintage Story</b><span>Найдена автоматически · версия 1.22.7</span></div><span class="path"><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>C:\Games\Vintagestory</span></div>
+            <div class="row"><div><b>Отдельный профиль</b><span>Сборка сервера не трогает одиночную игру</span></div><span class="path"><svg class="i" viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>%APPDATA%\LastHearth</span></div>
+            <div class="row"><div><b>Память для игры</b><span>Советуем 6 ГБ при 16 ГБ в системе</span></div><div class="mem"><input type="range" min="2" max="16" value="6" id="ram"><b id="ramv">6 ГБ</b></div></div>
+            <div class="grp">Поведение</div>
+            <div class="row"><div><b>Прятать лаунчер в трей</b><span>Вернётся, когда вы выйдете из игры</span></div><button class="sw on" aria-label="Прятать в трей"></button></div>
+            <div class="row"><div><b>Тестовый канал</b><span>Обновления раньше всех — для тех, кто готов ловить ошибки</span></div><button class="sw" aria-label="Тестовый канал"></button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+  <div class="intro"><img src="assets/logo.webp" alt=""></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+/* вкладки */
+const ind=$('#ind');
+function moveInd(t){const w=t.offsetWidth-36;ind.style.width=w+'px';ind.style.transform=`translateX(${t.offsetLeft+18}px)`}
+document.fonts.ready.then(()=>{ind.style.transition='none';moveInd($('.tab.on'));ind.offsetWidth;ind.style.transition=''});
+$$('.tab').forEach(t=>t.onclick=()=>{
+  moveInd(t);
+  $$('.tab').forEach(x=>x.classList.toggle('on',x===t));
+  $$('.view').forEach(v=>v.classList.toggle('on',v.id===t.dataset.v));
+  t.querySelector('.n')?.remove();
+});
+$$('.sw').forEach(s=>s.onclick=()=>s.classList.toggle('on'));
+$$('.side button').forEach(b=>b.onclick=()=>{$$('.side button').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+const ram=$('#ram');ram.oninput=()=>{$('#ramv').textContent=ram.value+' ГБ';ram.style.setProperty('--p',((ram.value-2)/14*100)+'%')};ram.oninput();
+
+/* избранное */
+const S=[
+ ['Ролевой сервер Vintage Story','Последний','<em>очаг</em>','Мир остывает. Здесь ещё горит огонь — у него торгуют, судят, куют и пишут свою летопись.','О мире Last Hearth'],
+ ['Обновление · 17 декабря','Сделка','<em>«По рукам»</em>','Торг лицом к лицу: приглашение, счётчик и честный обмен. Пока оба не согласны, ничто не меняет хозяина.','Читать в летописи'],
+ ['Событие · 21 декабря, 19:00','Зимняя','<em>ярмарка</em>','Лавки на площади, состязание лучников и горячее вино у костра. Приходите всей дружиной.','Напомнить мне'],
+ ['Обновление · 12 декабря','Сады','<em>и розарий</em>','Клумбы и розарии встают на всю свою площадь, а рамка выделения показывает её честно.','Читать в летописи'],
+];
+const slides=$$('.slide'),hero=$('#hero');let cur=0,timer;
+function show(i){
+  if(i===cur)return;cur=i;
+  slides.forEach((s,k)=>s.classList.toggle('on',k===i));
+  $$('.ri').forEach((r,k)=>{r.classList.toggle('on',k===i);const b=r.querySelector('.bar i');b.style.animation='none';b.offsetWidth;b.style.animation=''});
+  hero.classList.add('out');
+  setTimeout(()=>{const s=S[i];$('#hk').textContent=s[0];$('#h1').innerHTML=s[1];$('#h2').innerHTML=s[2];$('#hd').textContent=s[3];$('#hl').textContent=s[4];
+    requestAnimationFrame(()=>requestAnimationFrame(()=>hero.classList.remove('out')))},650);
+  clearTimeout(timer);timer=setTimeout(()=>show((cur+1)%S.length),9000);
+}
+$$('.ri').forEach((r,k)=>r.onclick=()=>show(k));
+timer=setTimeout(()=>show(1),10500);
+
+/* параллакс */
+const win=$('#win');let px=0,py=0,tx=0,ty=0;
+win.addEventListener('mousemove',e=>{const r=win.getBoundingClientRect();tx=(e.clientX-r.left)/r.width-.5;ty=(e.clientY-r.top)/r.height-.5});
+win.addEventListener('mouseleave',()=>{tx=0;ty=0});
+
+/* сборка */
+const M=[['Знаки','lhinsignia','1.33.19','4,1 МБ','up','Обновится'],['Ядро Last Hearth','lhcore','0.4.8','1,2 МБ','ok','Актуален'],['Правосудие','lhjustice','0.9.4','6,8 МБ','ok','Актуален'],
+ ['Арсенал','lharmory','1.2.0','18,3 МБ','ok','Актуален'],['Наряды','lhattire','0.7.1','22,6 МБ','ok','Актуален'],['Геральдика','lhheraldry','0.5.2','3,4 МБ','ok','Актуален'],
+ ['Осада','lhsiege','0.3.0','9,9 МБ','ok','Актуален'],['Vigor','vigor','122.7.5','0,4 МБ','ok','Актуален'],['Знаки (старая версия)','lhinsignia','1.31.2','4,0 МБ','rm','Будет удалён'],['Миникарта','ваш мод','2.1.0','0,6 МБ','cl','Ваш']];
+$('#mlist').innerHTML=M.map(m=>`<div class="grid mrow"><div class="nm"><b>${m[0]}</b><small>${m[1]}</small></div><span class="v">${m[2]}</span><span class="z">${m[3]}</span><span><span class="state ${m[4]}">${m[5]}</span></span></div>`).join('');
+
+/* запуск */
+const play=$('#play'),bar=$('#bar');let st='idle',heat=.45,heatT=.45,prog=100,progT=100;
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2800)}
+const IDLE_T='Готово к игре — <i>27 модов</i> совпадают с сервером';
+play.onclick=()=>{
+  if(st==='live'){st='idle';play.classList.remove('live');$('#lab').textContent='Играть';$('#sub').textContent='Северная марка';heatT=.45;
+    $('#stT').innerHTML=IDLE_T;$('#stS').textContent='Vintage Story 1.22.7 · проверено только что';return}
+  if(st!=='idle')return;st='sync';heatT=.6;$('#lab').textContent='Сверка';$('#sub').textContent='Обновляем сборку';
+  const steps=['Знаки 1.33.19','удаляем старую версию Знаков','проверяем 27 файлов','готовим профиль'];let p=0;prog=0;progT=0;
+  const iv=setInterval(()=>{p=Math.min(100,p+Math.random()*6+2.5);progT=p;
+    $('#stT').innerHTML=`Обновляем сборку — <i>${Math.round(p)}%</i>`;$('#stS').textContent=steps[Math.min(3,Math.floor(p/26))]+' · 18 МБ/с';
+    if(p>=100){clearInterval(iv);st='go';$('#lab').textContent='Запуск';$('#sub').textContent='Vintage Story стартует';heatT=.75;
+      setTimeout(()=>{st='live';play.classList.add('live');heatT=0;$('#lab').textContent='В игре';$('#sub').textContent='Нажмите, чтобы сбросить';
+        $('#stT').innerHTML='Вы в игре — <i>Северная марка</i>';$('#stS').textContent='Лаунчер ждёт в трее';toast('Игра запущена')},1300)}},110)};
+$('#verify').onclick=()=>toast('Сборка сверена: 1 обновление, 1 лишний мод');
+
+/* пылинки и огонь */
+const dpr=devicePixelRatio||1;
+const mc=$('#motes'),mx=mc.getContext('2d');let MW,MH,motes=[];
+function rs(){MW=mc.width=mc.clientWidth*dpr;MH=mc.height=mc.clientHeight*dpr}rs();addEventListener('resize',rs);
+function nm(y){return{x:Math.random()*MW,y:y??Math.random()*MH,r:(Math.random()*1+.3)*dpr,vx:(Math.random()-.5)*.1,vy:-(Math.random()*.16+.04),ph:Math.random()*6.3,hot:Math.random()<.15}}
+for(let i=0;i<70;i++)motes.push(nm());
+const fc=$('#fire'),fx=fc.getContext('2d');let FW,FH,sparks=[];
+function rf(){FW=fc.width=fc.clientWidth*dpr;FH=fc.height=fc.clientHeight*dpr}rf();
+let t=0;
+(function loop(){
+  t+=.016;
+  px+=(tx-px)*.045;py+=(ty-py)*.045;
+  for(const sl of slides)sl.style.transform=`translate3d(${-px*20}px,${-py*13}px,0)`;
+  hero.style.transform=`translate3d(${px*7}px,${py*5}px,0)`;
+  heat+=(heatT-heat)*.012;
+  prog+=(progT-prog)*.12;bar.style.width=prog.toFixed(2)+'%';
+  mx.clearRect(0,0,MW,MH);
+  for(const m of motes){m.ph+=.01;m.x+=m.vx*dpr+Math.sin(m.ph)*.15;m.y+=m.vy*dpr;
+    const a=(.22+.2*Math.sin(m.ph*2.3))*(m.hot?1.5:1);
+    mx.fillStyle=m.hot?`rgba(255,150,70,${a})`:`rgba(255,232,196,${a*.6})`;
+    mx.beginPath();mx.arc(m.x,m.y,m.r,0,7);mx.fill();
+    if(m.y<-5)Object.assign(m,nm(MH+5));}
+  fx.globalCompositeOperation='source-over';fx.fillStyle='rgba(23,11,4,.3)';fx.fillRect(0,0,FW,FH);
+  if(heat>.02){
+    fx.globalCompositeOperation='lighter';
+    for(let k=0;k<5;k++){
+      const cx=FW*(.18+k*.16)+Math.sin(t*.45+k*2)*FW*.025, rr=Math.max(1,FH*(.75+.1*Math.sin(t*.6+k*1.3))*heat*1.6);
+      const g=fx.createRadialGradient(cx,FH*1.08,0,cx,FH*1.08,rr);
+      g.addColorStop(0,`rgba(255,180,90,${.22*heat})`);g.addColorStop(.4,`rgba(255,110,25,${.12*heat})`);g.addColorStop(1,'rgba(120,30,0,0)');
+      fx.fillStyle=g;fx.fillRect(0,0,FW,FH);}
+    if(Math.random()<.035*heat)sparks.push({x:Math.random()*FW,y:FH,vy:-(Math.random()*.35+.25)*dpr,vx:(Math.random()-.5)*.15,l:.7});
+  }
+  for(const s of sparks){s.y+=s.vy;s.x+=s.vx+Math.sin(t*1.5+s.y*.03)*.12;s.l-=.008;fx.fillStyle=`rgba(255,205,130,${s.l})`;fx.fillRect(s.x,s.y,1.3*dpr,1.3*dpr)}
+  sparks=sparks.filter(s=>s.l>0&&s.y>0);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
