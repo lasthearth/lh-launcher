@@ -63,6 +63,9 @@ pub fn launch(profile: &crate::modpack::Profile) -> Result<u32, String> {
         return Err("Игра уже запущена".into());
     }
     crate::session::before_launch(profile);
+    if let Some(main) = main_data_dir() {
+        share_login(&main, &profile.root);
+    }
     let dir = PathBuf::from(&game.path);
     let mut cmd = std::process::Command::new(dir.join(EXE));
     cmd.current_dir(&dir).arg("--dataPath").arg(&profile.root);
@@ -74,4 +77,97 @@ pub fn launch(profile: &crate::modpack::Profile) -> Result<u32, String> {
     }
     let child = cmd.spawn().map_err(|e| format!("Vintage Story не запустилась: {e}"))?;
     Ok(child.id())
+}
+
+/// Папка данных обычной Vintage Story — там игрок уже вошёл в аккаунт.
+fn main_data_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("VintagestoryData"))
+}
+
+/// Поля входа в аккаунт Vintage Story в `clientsettings.json` (раздел `stringSettings`).
+const LOGIN_KEYS: [&str; 7] = ["sessionkey", "sessionsignature", "useremail", "playername", "playeruid", "mptoken", "entitlements"];
+
+fn read_settings(path: &Path) -> Option<serde_json::Value> {
+    let bytes = std::fs::read(path).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
+}
+
+fn has_login(v: &serde_json::Value) -> bool {
+    v.pointer("/stringSettings/sessionkey").and_then(|s| s.as_str()).is_some_and(|s| !s.is_empty())
+}
+
+/// Профиль сервера — отдельная папка данных, и вход в аккаунт Vintage Story в ней свой.
+/// Если там входа нет, а в обычной игре есть, переносим сохранённую игрой сессию (не пароль),
+/// чтобы «Играть» сразу вело на сервер, а не в окно входа. Только на этом компьютере,
+/// между двумя папками одной игры. Вход в профиле уже есть — его не трогаем.
+/// Профиля ещё нет — берём настройки обычной игры целиком: графика и управление тоже переедут.
+pub fn share_login(main: &Path, profile_root: &Path) -> bool {
+    let from = main.join("clientsettings.json");
+    let to = profile_root.join("clientsettings.json");
+    let Some(src) = read_settings(&from).filter(has_login) else { return false };
+    let mut dst = match read_settings(&to) {
+        Some(v) if has_login(&v) => return false,
+        Some(v) => v,
+        None if to.exists() => return false, // испорченный файл — не перезаписываем
+        None => src.clone(),
+    };
+    if !dst.get("stringSettings").is_some_and(|s| s.is_object()) {
+        dst["stringSettings"] = serde_json::json!({});
+    }
+    for k in LOGIN_KEYS {
+        if let Some(v) = src.pointer(&format!("/stringSettings/{k}")) {
+            dst["stringSettings"][k] = v.clone();
+        }
+    }
+    let Ok(bytes) = serde_json::to_vec_pretty(&dst) else { return false };
+    let tmp = profile_root.join("clientsettings.json.lhtmp");
+    if std::fs::create_dir_all(profile_root).is_err() || std::fs::write(&tmp, bytes).is_err() {
+        return false;
+    }
+    std::fs::rename(&tmp, &to).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn write(dir: &Path, v: serde_json::Value) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("clientsettings.json"), format!("\u{feff}{v}")).unwrap();
+    }
+
+    fn read(dir: &Path) -> serde_json::Value {
+        read_settings(&dir.join("clientsettings.json")).unwrap()
+    }
+
+    #[test]
+    fn shares_login_into_empty_profile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (main, prof) = (tmp.path().join("main"), tmp.path().join("prof"));
+        write(&main, json!({"stringSettings": {"sessionkey": "k", "playeruid": "u", "playername": "Fox", "defaultFontName": "x"}, "intSettings": {"gameWindowMode": 1}}));
+        write(&prof, json!({"stringSettings": {"sessionkey": "", "defaultFontName": "mine"}, "intSettings": {"gameWindowMode": 3}}));
+        assert!(share_login(&main, &prof));
+        let v = read(&prof);
+        assert_eq!(v["stringSettings"]["sessionkey"], "k");
+        assert_eq!(v["stringSettings"]["playername"], "Fox");
+        // Своё в профиле остаётся своим
+        assert_eq!(v["stringSettings"]["defaultFontName"], "mine");
+        assert_eq!(v["intSettings"]["gameWindowMode"], 3);
+        // Вход уже есть — второй раз не трогаем
+        assert!(!share_login(&main, &prof));
+    }
+
+    #[test]
+    fn new_profile_takes_main_settings_and_nothing_without_login() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (main, prof) = (tmp.path().join("main"), tmp.path().join("prof"));
+        write(&main, json!({"stringSettings": {"sessionkey": ""}}));
+        assert!(!share_login(&main, &prof));
+        assert!(!prof.join("clientsettings.json").exists());
+        write(&main, json!({"stringSettings": {"sessionkey": "k"}, "intSettings": {"gameWindowMode": 1}}));
+        assert!(share_login(&main, &prof));
+        assert_eq!(read(&prof)["intSettings"]["gameWindowMode"], 1);
+    }
 }
