@@ -26,7 +26,7 @@ mod tests;
 
 pub use local::{modinfo, Profile, State};
 pub use manifest::{safe_file_name, Manifest, ManifestMod, ModKind, SCHEMA};
-pub use sync::{is_enabled, known_game_version, overview, plan, sync, Choices, Plan};
+pub use sync::{is_enabled, known_game_version, overview, park_duplicates, plan, sync, Choices, Plan};
 
 /// Выбор игрока по необязательным модам сборки (`modChoices` в launcher.json).
 pub fn choices(profile: &Profile) -> Choices {

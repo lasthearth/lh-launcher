@@ -398,10 +398,9 @@ pub fn sync(
         return Err(format!("{e}. Без этого не скачать недостающие моды"));
     }
 
-    download_all(&agent, url, &profile.mods, &plan.downloads, &mut state, &say)?;
-
+    // Старое убираем до загрузки: оборвётся скачивание — двух версий одного мода в Mods всё равно не будет
     if !plan.parks.is_empty() {
-        say(95.0, "убираем вторые копии модов", 0.0);
+        say(5.0, "убираем вторые копии модов", 0.0);
         fs::create_dir_all(&profile.disabled).map_err(io_err)?;
         for name in &plan.parks {
             let to = profile.disabled.join(local::free_name(&profile.disabled, name));
@@ -414,7 +413,7 @@ pub fn sync(
     }
 
     if !plan.removals.is_empty() {
-        say(96.0, "убираем лишнее", 0.0);
+        say(6.0, "убираем лишнее", 0.0);
         for name in &plan.removals {
             match fs::remove_file(profile.mods.join(name)) {
                 Ok(()) => {}
@@ -423,6 +422,8 @@ pub fn sync(
             }
         }
     }
+
+    download_all(&agent, url, &profile.mods, &plan.downloads, &mut state, &say)?;
 
     say(98.0, "последняя проверка", 0.0);
     state.installed = manifest
@@ -574,4 +575,34 @@ fn download_one(
 
 fn io_err(e: io::Error) -> String {
     format!("Не получилось прочитать или записать файлы модов: {e}")
+}
+
+/// Перед запуском: две версии одного мода (один modid) в Mods — игра выключит обе и всё,
+/// что от них зависит. Оставляем новую, остальные — в ModsDisabled (не удаляем).
+/// Возвращает имена убранных файлов.
+pub fn park_duplicates(profile: &Profile) -> Result<Vec<String>, String> {
+    let mut by_id: HashMap<String, Vec<(String, String, u64)>> = HashMap::new();
+    for it in local::scan(&profile.mods).map_err(io_err)? {
+        let path = profile.mods.join(&it.name);
+        let Some((id, _, version)) = local::modinfo(&path) else { continue };
+        let mtime = fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        by_id.entry(id.to_lowercase()).or_default().push((it.name, version, mtime));
+    }
+    let mut parked = Vec::new();
+    for (_, mut copies) in by_id.into_iter().filter(|(_, v)| v.len() > 1) {
+        copies.sort_by(|a, b| version_key(&b.1).cmp(&version_key(&a.1)).then(b.2.cmp(&a.2)));
+        for (name, _, _) in copies.into_iter().skip(1) {
+            fs::create_dir_all(&profile.disabled).map_err(io_err)?;
+            let to = profile.disabled.join(local::free_name(&profile.disabled, &name));
+            fs::rename(profile.mods.join(&name), to)
+                .map_err(|_| format!("Не получилось убрать вторую копию мода {name}. Закройте игру и попробуйте снова"))?;
+            parked.push(name);
+        }
+    }
+    parked.sort();
+    Ok(parked)
 }

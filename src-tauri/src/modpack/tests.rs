@@ -369,3 +369,18 @@ fn works_from_saved_list_when_site_is_down() {
     let fresh = Profile::at(tmp.path().join("fresh"));
     assert!(overview(&fresh, Ok(url), &none(), true).error.is_some());
 }
+
+#[test]
+fn parks_older_copy_of_same_mod_before_launch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let profile = Profile::at(tmp.path());
+    fs::create_dir_all(&profile.mods).unwrap();
+    mod_zip(&profile.mods.join("lhcore_0.3.11.zip"), "lhcore", "0.3.11");
+    mod_zip(&profile.mods.join("lhcore_0.4.9.zip"), "lhcore", "0.4.9");
+    mod_zip(&profile.mods.join("other.zip"), "other", "1.0.0");
+    assert_eq!(crate::modpack::park_duplicates(&profile).unwrap(), vec!["lhcore_0.3.11.zip".to_string()]);
+    assert!(profile.mods.join("lhcore_0.4.9.zip").is_file());
+    assert!(profile.mods.join("other.zip").is_file());
+    assert!(profile.disabled.join("lhcore_0.3.11.zip").is_file());
+    assert!(crate::modpack::park_duplicates(&profile).unwrap().is_empty());
+}

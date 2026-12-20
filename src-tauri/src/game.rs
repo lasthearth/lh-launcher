@@ -66,6 +66,11 @@ pub fn launch(profile: &crate::modpack::Profile) -> Result<u32, String> {
     if let Some(main) = main_data_dir() {
         share_login(&main, &profile.root);
     }
+    let parked = crate::modpack::park_duplicates(profile)?;
+    if !parked.is_empty() {
+        log::warn!("вторые копии модов убраны в ModsDisabled: {}", parked.join(", "));
+    }
+    own_mod_paths(&profile.root);
     let dir = PathBuf::from(&game.path);
     let mut cmd = std::process::Command::new(dir.join(EXE));
     cmd.current_dir(&dir).arg("--dataPath").arg(&profile.root);
@@ -82,6 +87,26 @@ pub fn launch(profile: &crate::modpack::Profile) -> Result<u32, String> {
     }
     let child = cmd.spawn().map_err(|e| format!("Vintage Story не запустилась: {e}"))?;
     Ok(child.id())
+}
+
+/// Игра ищет моды по `modPaths` из clientsettings.json, а не по `--dataPath`. Настройки,
+/// перенесённые из обычной игры, указывают на `VintagestoryData\Mods` — там чужой набор,
+/// и моды сервера из профиля игра не видит. Оставляем встроенную `Mods` и папку профиля.
+pub fn own_mod_paths(profile_root: &Path) -> bool {
+    let file = profile_root.join("clientsettings.json");
+    let Some(mut v) = read_settings(&file) else { return false };
+    let own = profile_root.join("Mods").to_string_lossy().into_owned();
+    let want = serde_json::json!(["Mods", own]);
+    if v.pointer("/stringListSettings/modPaths") == Some(&want) {
+        return false;
+    }
+    if !v.get("stringListSettings").is_some_and(|s| s.is_object()) {
+        v["stringListSettings"] = serde_json::json!({});
+    }
+    v["stringListSettings"]["modPaths"] = want;
+    let Ok(bytes) = serde_json::to_vec_pretty(&v) else { return false };
+    let tmp = profile_root.join("clientsettings.json.lhtmp");
+    std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &file).is_ok()
 }
 
 /// Папка данных обычной Vintage Story — там игрок уже вошёл в аккаунт.
@@ -204,6 +229,19 @@ mod tests {
 
     fn read(dir: &Path) -> serde_json::Value {
         read_settings(&dir.join("clientsettings.json")).unwrap()
+    }
+
+    #[test]
+    fn profile_reads_only_its_own_mods() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("LastHearth");
+        write(&root, json!({"stringListSettings": {"modPaths": ["Mods", "C:\\Users\\x\\AppData\\Roaming\\VintagestoryData\\Mods"], "disabledMods": []}, "stringSettings": {"playername": "x"}}));
+        assert!(own_mod_paths(&root));
+        let v = read(&root);
+        assert_eq!(v["stringListSettings"]["modPaths"], json!(["Mods", root.join("Mods").to_string_lossy()]));
+        assert_eq!(v["stringSettings"]["playername"], "x");
+        assert!(!own_mod_paths(&root), "уже верно — файл не трогаем");
+        assert!(!own_mod_paths(&tmp.path().join("none")), "нет настроек — игра создаст свои, верные");
     }
 
     #[test]

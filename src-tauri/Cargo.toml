@@ -1,6 +1,6 @@
 [package]
 name = "lh-launcher"
-version = "0.1.4"
+version = "0.1.5"
 description = "Лаунчер сервера Last Hearth для Vintage Story"
 authors = ["Last Hearth"]
 license = ""
