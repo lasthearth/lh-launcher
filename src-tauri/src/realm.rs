@@ -77,13 +77,29 @@ pub fn address(profile: &Profile) -> String {
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(8)))
+        .timeout_connect(Some(Duration::from_secs(4)))
+        .timeout_global(Some(Duration::from_secs(10)))
         .user_agent("LastHearthLauncher/0.1")
         .build()
         .into()
 }
 
+/// Три попытки: соединение к сайту иногда зависает (VPN, сбой сети) — повтор обычно проходит.
 fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value, String> {
+    let mut last = Err(String::new());
+    for attempt in 0..3 {
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_millis(300 * attempt as u64));
+        }
+        last = get_json_once(agent, url);
+        if last.is_ok() {
+            break;
+        }
+    }
+    last
+}
+
+fn get_json_once(agent: &ureq::Agent, url: &str) -> Result<Value, String> {
     agent
         .get(url)
         .header("Accept", "application/json")

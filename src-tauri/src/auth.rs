@@ -113,6 +113,7 @@ static PENDING_URL: Mutex<Option<String>> = Mutex::new(None);
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_global(Some(Duration::from_secs(20)))
         .user_agent("LastHearthLauncher/0.1")
         .build()
@@ -125,6 +126,10 @@ fn net_err<E: std::fmt::Display>(e: E) -> String {
 }
 
 fn discover(cfg: &AuthConfig) -> Result<Discovery, String> {
+    discover_once(cfg).or_else(|_| discover_once(cfg)).or_else(|_| discover_once(cfg))
+}
+
+fn discover_once(cfg: &AuthConfig) -> Result<Discovery, String> {
     agent()
         .get(&format!("{}/oidc/.well-known/openid-configuration", cfg.endpoint))
         .call()

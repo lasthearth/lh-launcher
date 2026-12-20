@@ -8,7 +8,7 @@ use super::manifest::Manifest;
 
 pub fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_recv_response(Some(Duration::from_secs(20)))
         .timeout_recv_body(Some(Duration::from_secs(15 * 60)))
         .user_agent("LastHearthLauncher/0.1")
@@ -45,6 +45,20 @@ fn encode(s: &str) -> String {
     out
 }
 
+/// Ссылка, которую примет HTTP-клиент: пробелы и прочие недопустимые знаки — в %XX.
+/// В списке модов встречаются ссылки вида `…zip?dl=SheyderMod 2.1.0.zip`.
+pub fn tidy_url(u: &str) -> String {
+    let mut out = String::with_capacity(u.len());
+    for b in u.bytes() {
+        if b <= 0x20 || b >= 0x7F || b"\"<>\\^`{|}".contains(&b) {
+            out.push_str(&format!("%{b:02X}"));
+        } else {
+            out.push(b as char);
+        }
+    }
+    out
+}
+
 /// Понятная причина, по которой сайт не отдал файл или список.
 fn reason(e: &ureq::Error) -> String {
     match e {
@@ -64,14 +78,16 @@ fn transient(e: &ureq::Error) -> bool {
 
 pub fn open(agent: &ureq::Agent, url: &str) -> Result<Box<dyn Read + Send>, String> {
     if is_http(url) {
-        // Три попытки с паузой: короткий сбой сети или сайта не должен останавливать игру
-        let mut wait = Duration::from_millis(600);
-        for attempt in 1..=3 {
+        // Четыре попытки с паузой: зависшее соединение (VPN, сбой сети) или перегрузка сайта
+        // не должны останавливать игру. Соединение ждём недолго — см. agent().
+        let url = &tidy_url(url);
+        let mut wait = Duration::from_millis(400);
+        for attempt in 1..=4 {
             match agent.get(url).header("Accept", "application/json").call() {
                 Ok(resp) => return Ok(Box::new(resp.into_body().into_reader())),
                 Err(e) => {
                     log::warn!("{url} (попытка {attempt}): {e}");
-                    if attempt == 3 || !transient(&e) {
+                    if attempt == 4 || !transient(&e) {
                         return Err(reason(&e));
                     }
                     std::thread::sleep(wait);
@@ -98,4 +114,17 @@ pub fn manifest(agent: &ureq::Agent, url: &str) -> Result<Manifest, String> {
     let m = if super::site::looks_like(&v) { super::site::parse(&v)? } else { serde_json::from_value::<Manifest>(v).map_err(bad)? };
     m.validate()?;
     Ok(m)
+}
+
+#[cfg(test)]
+mod url_tests {
+    #[test]
+    fn spaces_in_mod_links_are_encoded() {
+        assert_eq!(
+            super::tidy_url("https://cdn/x+2.1.0_ab.zip?dl=SheyderMod 2.1.0.zip"),
+            "https://cdn/x+2.1.0_ab.zip?dl=SheyderMod%202.1.0.zip"
+        );
+        assert_eq!(super::tidy_url("https://cdn/a%20b.zip?x=1&y=2"), "https://cdn/a%20b.zip?x=1&y=2");
+        assert_eq!(super::tidy_url("https://cdn/мод.zip"), "https://cdn/%D0%BC%D0%BE%D0%B4.zip");
+    }
 }
