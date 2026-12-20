@@ -191,6 +191,25 @@ async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
     update::install(&app).await
 }
 
+/// Готово ли всё для входа на сервер: пароль сервера и вход в аккаунт Vintage Story.
+#[tauri::command]
+async fn game_ready() -> Result<game::Ready, String> {
+    blocking(|| Ok(game::ready(&modpack::Profile::default_location()?))).await
+}
+
+#[tauri::command]
+async fn set_server_password(password: String) -> Result<(), String> {
+    blocking(move || {
+        let profile = modpack::Profile::default_location()?;
+        let pw = password.trim().to_string();
+        if pw.is_empty() || pw.contains(',') {
+            return Err("Проверьте пароль: он пустой или с лишними знаками".into());
+        }
+        config::update(&profile, |c| c["serverPassword"] = serde_json::json!(pw))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn launch_game() -> Result<(), String> {
     blocking(|| {
@@ -355,6 +374,8 @@ pub fn run() {
             remove_own_mod,
             add_own_mods,
             launch_game,
+            game_ready,
+            set_server_password,
             set_game_priority,
             session_status,
             set_boost,

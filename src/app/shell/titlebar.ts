@@ -18,7 +18,7 @@ const TABS: { id: View; label: string }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="brand" data-tauri-drag-region><img src="art/logo.webp" alt="" width="26" height="26"><b>Last Hearth</b></div>
-    <nav class="tabs">
+    <nav class="tabs"><div class="track">
       <span class="ind" #ind></span>
       @for (t of tabs; track t.id) {
         <button #tab class="tab" [class.on]="store.view() === t.id" (click)="store.go(t.id)">
@@ -26,7 +26,7 @@ const TABS: { id: View; label: string }[] = [
           @if (t.id === 'news' && !store.seenNews()) { <span class="n"></span> }
         </button>
       }
-    </nav>
+    </div></nav>
     <div class="right">
       @if (store.update(); as up) {
         <button class="upd" [disabled]="store.updating() !== null" (click)="store.installUpdate()"
@@ -78,14 +78,16 @@ const TABS: { id: View; label: string }[] = [
     .upd i { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px var(--gold); }
     .brand img { width: 26px; height: 26px; object-fit: contain; pointer-events: none; }
     .brand b { font: 700 11.5px/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; pointer-events: none; }
-    .tabs { position: absolute; left: 50%; transform: translateX(-50%); display: flex; }
+    /* вкладки — в общем ряду: справа может вырасти кнопка обновления и вход, наезжать не должны */
+    .tabs { position: relative; flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; margin: 0 24px; }
+    .track { position: relative; display: flex; }
     .tab { position: relative; height: 64px; padding: 0 18px; font: 600 11.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); transition: color .5s var(--e); }
     .tab:hover { color: var(--ink-2); }
     .tab.on { color: var(--ink); }
     .n { position: absolute; top: 24px; right: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--ember); }
     .ind { position: absolute; left: 0; bottom: 16px; height: 1px; width: 0; background: var(--gold); transition: transform .8s var(--e), width .8s var(--e); pointer-events: none; }
     .ind.instant { transition: none; }
-    .right { margin-left: auto; display: flex; align-items: center; gap: 18px; }
+    .right { flex: none; display: flex; align-items: center; gap: 18px; }
     .who { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 10px; text-align: left; transition: background .4s; }
     .who:hover, .login:hover { background: var(--raise-2); }
     .login { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 10px; text-align: left; transition: background .4s; }

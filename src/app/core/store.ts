@@ -377,6 +377,20 @@ export class Store {
     setTimeout(() => this.toast() === text && this.toast.set(null), 2800);
   }
 
+  /** Пароля сервера нигде нет — спрашиваем один раз перед запуском. */
+  readonly askPassword = signal(false);
+
+  async savePasswordAndPlay(pw: string) {
+    try {
+      await this.backend.setServerPassword(pw);
+    } catch (e) {
+      this.notify(errorText(e));
+      return;
+    }
+    this.askPassword.set(false);
+    await this.play();
+  }
+
   async play() {
     const phase = this.phase();
     if (phase === 'live') {
@@ -384,6 +398,16 @@ export class Store {
       return;
     }
     if (phase !== 'idle') return;
+
+    const ready = await this.backend.gameReady().catch(() => ({ password: true, vsLogin: true }));
+    if (!ready.password) {
+      this.askPassword.set(true);
+      return;
+    }
+    this.askPassword.set(false);
+    if (!ready.vsLogin) {
+      this.notify('Игра один раз попросит войти в аккаунт Vintage Story — после входа нажмите «Играть» ещё раз');
+    }
 
     this.phase.set('sync');
     this.progress.set(0);

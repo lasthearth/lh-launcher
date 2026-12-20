@@ -69,7 +69,12 @@ pub fn launch(profile: &crate::modpack::Profile) -> Result<u32, String> {
     let dir = PathBuf::from(&game.path);
     let mut cmd = std::process::Command::new(dir.join(EXE));
     cmd.current_dir(&dir).arg("--dataPath").arg(&profile.root);
-    cmd.arg("--connect").arg(crate::realm::address(profile));
+    let address = crate::realm::address(profile);
+    cmd.arg("--connect").arg(&address);
+    // Сервер с паролем: без него игра отвечает «Invalid password»
+    if let Some(pw) = server_password(profile, &address) {
+        cmd.arg("--pw").arg(pw);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -128,6 +133,65 @@ pub fn share_login(main: &Path, profile_root: &Path) -> bool {
     std::fs::rename(&tmp, &to).is_ok()
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ready {
+    /// Пароль сервера известен (launcher.json или сохранён в игре)
+    pub password: bool,
+    /// В Vintage Story уже входили (в профиле или в обычной игре)
+    pub vs_login: bool,
+}
+
+pub fn ready(profile: &crate::modpack::Profile) -> Ready {
+    let address = crate::realm::address(profile);
+    let mut dirs = vec![profile.root.clone()];
+    dirs.extend(main_data_dir());
+    let vs_login = dirs.iter().any(|d| read_settings(&d.join("clientsettings.json")).is_some_and(|v| has_login(&v)));
+    Ready { password: server_password(profile, &address).is_some(), vs_login }
+}
+
+/// `play.lasthearth.ru:42420` и `PLAY.lasthearth.ru` — один сервер.
+fn same_host(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        let s = s.trim().to_ascii_lowercase();
+        s.strip_suffix(":42420").map(str::to_string).unwrap_or(s)
+    };
+    norm(a) == norm(b)
+}
+
+/// Сохранённые в игре сервера: строки «имя,адрес,пароль» в `stringListSettings.multiplayerservers`.
+fn saved_servers(v: &serde_json::Value) -> Vec<String> {
+    v.pointer("/stringListSettings/multiplayerservers")
+        .and_then(|l| l.as_array())
+        .map(|l| l.iter().filter_map(|e| e.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+fn password_in(entries: &[String], address: &str) -> Option<String> {
+    entries.iter().find_map(|e| {
+        let parts: Vec<&str> = e.split(',').collect();
+        (parts.len() >= 3 && same_host(parts[1], address)).then(|| parts[2].to_string()).filter(|p| !p.is_empty())
+    })
+}
+
+/// Пароль сервера: `serverPassword` в launcher.json, иначе тот, что игрок уже сохранил в игре —
+/// в профиле сервера или в обычной Vintage Story. В лаунчере и в репозитории пароля нет.
+pub fn server_password(profile: &crate::modpack::Profile, address: &str) -> Option<String> {
+    let cfg = crate::config::read(profile);
+    if let Some(pw) = cfg.get("serverPassword").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+        return Some(pw.to_string());
+    }
+    let mut dirs = vec![profile.root.clone()];
+    dirs.extend(main_data_dir());
+    let found = dirs.iter().find_map(|d| {
+        read_settings(&d.join("clientsettings.json")).and_then(|v| password_in(&saved_servers(&v), address))
+    });
+    if found.is_none() {
+        log::warn!("пароль сервера {address} не нашли ни в launcher.json, ни в сохранённых серверах игры");
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +204,16 @@ mod tests {
 
     fn read(dir: &Path) -> serde_json::Value {
         read_settings(&dir.join("clientsettings.json")).unwrap()
+    }
+
+    #[test]
+    fn finds_saved_server_password() {
+        let list = vec!["Test,1.2.3.4:42422,".to_string(), "Last Hearth,PLAY.lasthearth.ru:42420,secret".to_string()];
+        assert_eq!(password_in(&list, "play.lasthearth.ru").as_deref(), Some("secret"));
+        assert_eq!(password_in(&list, "1.2.3.4:42422"), None);
+        assert_eq!(password_in(&list, "other.ru"), None);
+        let v = json!({"stringListSettings": {"multiplayerservers": list}});
+        assert_eq!(saved_servers(&v).len(), 2);
     }
 
     #[test]

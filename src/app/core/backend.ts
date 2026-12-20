@@ -218,6 +218,17 @@ export class Backend {
     return inTauri ? invoke('open_mods_folder') : Promise.resolve();
   }
 
+  /** Известен ли пароль сервера и входили ли уже в Vintage Story. */
+  gameReady(): Promise<{ password: boolean; vsLogin: boolean }> {
+    return inTauri ? invoke('game_ready') : Promise.resolve({ password: mockPassword, vsLogin: true });
+  }
+
+  setServerPassword(password: string): Promise<void> {
+    if (inTauri) return invoke('set_server_password', { password });
+    mockPassword = true;
+    return Promise.resolve();
+  }
+
   launchGame(): Promise<void> {
     return inTauri ? invoke('launch_game') : Promise.resolve();
   }
@@ -257,6 +268,7 @@ const MB = 1024 * 1024;
 
 let mockMemorySettings: MemorySettings = { auto: true, threshold: 80 };
 let mockPriority: GamePriority = 'above';
+let mockPassword = false;
 let mockUser: User | null = null;
 const mockSession: SessionStatus = {
   boost: { power: true, timer: true, cleanCache: true },

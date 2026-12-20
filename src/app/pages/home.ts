@@ -22,7 +22,7 @@ import { PlayButton } from '../ui/play-button';
       <button class="link rise" style="animation-delay:.3s" (click)="store.openLink(f.url)">{{ f.action }}<svg class="i" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
     </div>
 
-    <div class="reel rise" style="animation-delay:.32s" [class.away]="store.crash()">
+    <div class="reel rise" style="animation-delay:.32s" [class.away]="store.crash() || store.askPassword()">
       @for (it of store.featured(); track $index; let i = $index) {
         <button class="ri" [class.on]="store.featuredIndex() === i" (click)="store.showFeature(i)">
           <span class="no">{{ (i + 1).toString().padStart(2, '0') }}</span>
@@ -53,7 +53,17 @@ import { PlayButton } from '../ui/play-button';
       <lh-play [phase]="store.phase()" [realm]="s?.name ?? ''" (press)="store.play()" />
     </div>
 
-    @if (store.crash(); as c) {
+    @if (store.askPassword()) {
+      <form class="crash pw" (submit)="$event.preventDefault(); store.savePasswordAndPlay(pw.value)">
+        <b>Нужен пароль сервера</b>
+        <p>Он есть на сайте: профиль → «Как играть». Введите его один раз — дальше лаунчер запомнит.</p>
+        <input #pw type="password" autocomplete="off" spellcheck="false" placeholder="Пароль сервера" aria-label="Пароль сервера" />
+        <div class="crash-acts">
+          <button class="btn pri" type="submit">Сохранить и играть</button>
+          <button class="btn" type="button" (click)="store.openLink('https://lasthearth.ru/profile/how-play')">Открыть сайт</button>
+        </div>
+      </form>
+    } @else if (store.crash(); as c) {
       <div class="crash" role="alert">
         <b>Игра вылетела в {{ clock(c.at) }}</b>
         <p>Соберём логи и список модов в один файл — администрации так проще найти причину.</p>
@@ -99,6 +109,11 @@ import { PlayButton } from '../ui/play-button';
     .crash code { display: block; margin-top: 10px; font: 500 11.5px/1.45 ui-monospace, Consolas, monospace; color: var(--ink-3);
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .crash-acts { display: flex; gap: 8px; margin-top: 14px; }
+    .pw { box-shadow: inset 0 0 0 1px #d6b57a44, 0 20px 50px #0008; }
+    .pw b { color: var(--gold); }
+    .pw input { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; height: 38px; padding: 0 12px; border-radius: 8px; border: 0;
+      background: #ffffff0d; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 500 13.5px/1 var(--sans); outline: none; }
+    .pw input:focus { box-shadow: inset 0 0 0 1px #d6b57a88; }
     .deck { position: absolute; left: var(--gx); right: var(--gx); bottom: 28px; height: 104px; display: flex; align-items: center; gap: 36px; border-top: 1px solid var(--line); }
     .realm { min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
     .nm { display: flex; align-items: center; gap: 8px; font: 600 17px/1.2 var(--sans); letter-spacing: -.01em; width: max-content; }
