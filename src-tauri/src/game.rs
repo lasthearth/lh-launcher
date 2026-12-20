@@ -64,6 +64,11 @@ pub fn launch(profile: &crate::modpack::Profile) -> Result<u32, String> {
     }
     crate::session::before_launch(profile);
     if let Some(main) = main_data_dir() {
+        let taken = crate::config::read(profile).get("gameSettingsTaken").and_then(|v| v.as_bool()) == Some(true);
+        if !taken && take_game_settings(&main, &profile.root) {
+            log::info!("настройки обычной игры перенесены в профиль");
+            let _ = crate::config::update(profile, |c| c["gameSettingsTaken"] = serde_json::json!(true));
+        }
         share_login(&main, &profile.root);
     }
     let parked = crate::modpack::park_duplicates(profile)?;
@@ -87,6 +92,48 @@ pub fn launch(profile: &crate::modpack::Profile) -> Result<u32, String> {
     }
     let child = cmd.spawn().map_err(|e| format!("Vintage Story не запустилась: {e}"))?;
     Ok(child.id())
+}
+
+/// Один раз на профиль: настройки обычной игры (графика, управление, звук, сохранённые сервера)
+/// переезжают в профиль сервера, иначе там всё по умолчанию. Вход в профиле, если он есть,
+/// и выключенные в профиле моды остаются свои. Прежний файл профиля — `clientsettings.before-launcher.json`.
+/// Настройки модов (`ModConfig`) — только тех файлов, которых в профиле ещё нет.
+pub fn take_game_settings(main: &Path, profile_root: &Path) -> bool {
+    let Some(mut v) = read_settings(&main.join("clientsettings.json")) else { return false };
+    let to = profile_root.join("clientsettings.json");
+    if let Some(old) = read_settings(&to) {
+        if has_login(&old) {
+            for k in LOGIN_KEYS {
+                if let Some(x) = old.pointer(&format!("/stringSettings/{k}")) {
+                    v["stringSettings"][k] = x.clone();
+                }
+            }
+        }
+        v["stringListSettings"]["disabledMods"] =
+            old.pointer("/stringListSettings/disabledMods").cloned().unwrap_or_else(|| serde_json::json!([]));
+        let _ = std::fs::copy(&to, profile_root.join("clientsettings.before-launcher.json"));
+    } else if v.get("stringListSettings").is_some_and(|s| s.is_object()) {
+        v["stringListSettings"]["disabledMods"] = serde_json::json!([]);
+    }
+    let Ok(bytes) = serde_json::to_vec_pretty(&v) else { return false };
+    let tmp = profile_root.join("clientsettings.json.lhtmp");
+    if std::fs::create_dir_all(profile_root).is_err() || std::fs::write(&tmp, bytes).is_err() || std::fs::rename(&tmp, &to).is_err() {
+        return false;
+    }
+    copy_missing(&main.join("ModConfig"), &profile_root.join("ModConfig"));
+    true
+}
+
+fn copy_missing(from: &Path, to: &Path) {
+    let Ok(rd) = std::fs::read_dir(from) else { return };
+    for e in rd.flatten() {
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        if src.is_dir() {
+            copy_missing(&src, &dst);
+        } else if !dst.exists() && std::fs::create_dir_all(to).is_ok() {
+            let _ = std::fs::copy(&src, &dst);
+        }
+    }
 }
 
 /// Игра ищет моды по `modPaths` из clientsettings.json, а не по `--dataPath`. Настройки,
@@ -229,6 +276,31 @@ mod tests {
 
     fn read(dir: &Path) -> serde_json::Value {
         read_settings(&dir.join("clientsettings.json")).unwrap()
+    }
+
+    #[test]
+    fn game_settings_move_into_profile_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (main, prof) = (tmp.path().join("main"), tmp.path().join("prof"));
+        write(&main, json!({"intSettings": {"viewDistance": 512}, "stringSettings": {"sessionkey": "main", "playername": "m"},
+            "stringListSettings": {"disabledMods": ["lhinsignia@1.1.1"], "modPaths": ["Mods", "x"]}}));
+        std::fs::create_dir_all(main.join("ModConfig/sub")).unwrap();
+        std::fs::write(main.join("ModConfig/a.json"), "main").unwrap();
+        std::fs::write(main.join("ModConfig/sub/b.json"), "main").unwrap();
+        write(&prof, json!({"intSettings": {"viewDistance": 128}, "stringSettings": {"sessionkey": "prof", "playername": "p"},
+            "stringListSettings": {"disabledMods": []}}));
+        std::fs::create_dir_all(prof.join("ModConfig")).unwrap();
+        std::fs::write(prof.join("ModConfig/a.json"), "prof").unwrap();
+        assert!(take_game_settings(&main, &prof));
+        let v = read(&prof);
+        assert_eq!(v["intSettings"]["viewDistance"], 512);
+        assert_eq!(v["stringSettings"]["sessionkey"], "prof", "вход профиля остаётся");
+        assert_eq!(v["stringListSettings"]["disabledMods"], json!([]), "выключенные моды профиля свои");
+        assert_eq!(std::fs::read_to_string(prof.join("ModConfig/a.json")).unwrap(), "prof");
+        assert_eq!(std::fs::read_to_string(prof.join("ModConfig/sub/b.json")).unwrap(), "main");
+        assert_eq!(read(&prof.join("..").join("prof"))["intSettings"]["viewDistance"], 512);
+        assert!(prof.join("clientsettings.before-launcher.json").is_file());
+        assert!(!take_game_settings(&tmp.path().join("none"), &prof));
     }
 
     #[test]
